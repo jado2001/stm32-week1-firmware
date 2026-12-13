@@ -1,0 +1,21 @@
+# Keil build output (one folder per target)
+/MDK-ARM/Week1Project/
+/MDK-ARM/Tests/
+
+# Keil per-user window layout
+*.uvguix.*
+
+# Build products, in case an output folder is renamed
+*.o
+*.axf
+*.map
+*.lst
+*.crf
+*.dep
+*.lnp
+*.build_log.htm
+
+# Word lock files and Windows clutter
+~$*
+Thumbs.db
+desktop.ini

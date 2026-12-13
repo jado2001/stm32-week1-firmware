@@ -1,0 +1,33 @@
+Predictions:
+
+With the clock off, what will the read-back of MODER give: your written value, the reset value, or something else?
+The reset value
+
+What will the System Viewer show for GPIOA’s registers at that moment?
+The reset values for GPIOx_MODER defined in the RM0390 document:
+0xA800 0000 for GPIOA
+0x0000 0000 for GPIOC
+
+After enabling the clock, does the write you made while it was off still show up?
+No
+
+With the clock on, does the write work?
+Yes
+
+Observations:
+
+Breakpoint 55: 
+System Viewer → GPIOA: 0xA8000000
+System Viewer → RCC → AHB1ENR: 0
+Breakpoint 58:
+moder_clock_off = 0xA8000000
+System Viewer → GPIOA: 0xA8000000
+System Viewer → RCC → AHB1ENR: 0
+Breakpoint 62: 
+moder_clock_after_enable = 0xA8000000
+System Viewer → GPIOA: 0xA8000000
+System Viewer → RCC → AHB1ENR: 0x00000001
+Breakpoint 64:
+moder_clock_on = 0xA8000400
+System Viewer → GPIOA: 0xA8000400
+System Viewer → RCC → AHB1ENR: 0x00000001
