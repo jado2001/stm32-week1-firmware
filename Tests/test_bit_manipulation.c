@@ -11,14 +11,7 @@
   *             already clear.
   *          plus the worked examples from the course notes (reg = 0xB6).
   *
-  *          The same file builds two ways, unchanged:
-  *          - Keil "Tests" target, run in the uVision simulator. There is no
-  *            console, so the results are kept in the g_* variables below:
-  *            add them to a Watch window.
-  *          - On a PC with gcc (a real host test), from the project folder:
-  *              gcc -std=c11 -Wall -Wextra -Wconversion -Wsign-conversion
-  *                  -I Core/Inc Tests/test_bit_manipulation.c -o test_bits
-  *            It prints every failure and returns non-zero if any failed.
+  *          How to build and run: see test_main.c.
   *
   *          Every check compares the WHOLE 32-bit result, not just the bit
   *          being changed, so a helper that disturbs other bits is caught.
@@ -26,42 +19,7 @@
 
 #include <stdint.h>
 #include "bit_manipulation.h"
-
-/* __ARMCC_VERSION is defined by the Arm compiler (Keil), not by PC gcc. */
-#ifndef __ARMCC_VERSION
-#include <stdio.h>
-#endif
-
-/* ---- Results (watch these in the Keil debugger) --------------------------- */
-
-volatile uint32_t g_tests_run;      /* number of checks executed              */
-volatile uint32_t g_tests_failed;   /* number of checks that failed           */
-volatile uint32_t g_fail_line;      /* source line of the FIRST failed check  */
-volatile uint32_t g_fail_actual;    /* value that check got                   */
-volatile uint32_t g_fail_expected;  /* value that check wanted                */
-volatile uint32_t g_done;           /* 1 once every test has run              */
-
-/* ---- Check helper --------------------------------------------------------- */
-
-/* A function rather than a macro body, so each argument is evaluated once. */
-static void check_eq(uint32_t actual, uint32_t expected, int line)
-{
-	g_tests_run++;
-	if (actual != expected) {
-		g_tests_failed++;
-		if (g_fail_line == 0u) {
-			g_fail_line     = (uint32_t)line;
-			g_fail_actual   = actual;
-			g_fail_expected = expected;
-		}
-#ifndef __ARMCC_VERSION
-		printf("FAIL %s:%d: got 0x%08lX, expected 0x%08lX\n", __FILE__, line,
-		       (unsigned long)actual, (unsigned long)expected);
-#endif
-	}
-}
-
-#define CHECK_EQ(actual, expected) check_eq((actual), (expected), __LINE__)
+#include "test_check.h"
 
 /* ---- Test fields ---------------------------------------------------------- */
 
@@ -265,9 +223,9 @@ static void test_multi_bit_helpers(void)
 	CHECK_EQ(test_bit(v, 5u), 1u);
 }
 
-/* ---- Entry point ---------------------------------------------------------- */
+/* ---- Entry point, called by test_main.c ----------------------------------- */
 
-int main(void)
+void run_bit_manipulation_tests(void)
 {
 	test_bit0_and_bit31();
 	test_field_at_top();
@@ -275,16 +233,4 @@ int main(void)
 	test_already_set_or_clear();
 	test_course_examples();
 	test_multi_bit_helpers();
-
-	g_done = 1u;
-
-#ifdef __ARMCC_VERSION
-	/* Nothing to return to on the target: stop here and read the results. */
-	while (1) {
-	}
-#else
-	printf("%lu checks, %lu failed\n", (unsigned long)g_tests_run,
-	       (unsigned long)g_tests_failed);
-	return (g_tests_failed == 0u) ? 0 : 1;
-#endif
 }

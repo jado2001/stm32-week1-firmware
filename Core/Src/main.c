@@ -22,6 +22,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "gpio_custom.h"
+#include "usart_custom.h"
 #include <stdbool.h>
 /* USER CODE END Includes */
 
@@ -39,6 +40,10 @@ typedef enum {
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 #define RUN_CLOCK_EXPERIMENT 0
+// 1 = wait ECHO_SLOWDOWN_MS after each echoed byte, so a pasted text arrives faster than the
+// main loop reads it and the ring buffer overflows (Docs/uart_ring_buffer.md).
+#define RUN_OVERFLOW_EXPERIMENT 0
+#define ECHO_SLOWDOWN_MS 20u
 // Board pins (UM1724, NUCLEO-F446RE user manual):
 // - green user LED LD2 on PA5 ("LEDs" section)
 // - user button B1 on PC13 ("Push-buttons" section)
@@ -50,12 +55,13 @@ typedef enum {
 // Timing. HAL_GetTick() and HAL_Delay() count in milliseconds.
 // - Time between two LED toggles while blinking (on 500 ms, off 500 ms).
 #define BLINK_TOGGLE_INTERVAL_MS 500u
-// - Time per pass of the main loop. 
-// - Sets how often the button is read. 
+// - Time between two readings of the button.
 // - It has to be longer than the bounce but shorter than a real press.
 // - Short enough that a press feels instant (a press
 //   lasts 50 ms or more), long enough to step over contact bounce (a few ms).
-#define LOOP_PERIOD_MS 10u
+#define BUTTON_PERIOD_MS 10u
+// Serial link to the PC: USART2, 8N1, through the ST-LINK virtual COM port.
+#define UART_BAUD 115200u
 
 /* USER CODE END PD */
 
@@ -124,6 +130,8 @@ int main(void)
 	uint32_t previous_button_level = ButtonPressedStatus_Released;
 	uint32_t current_button_level = ButtonPressedStatus_Released;
 	uint32_t last_toggle_ms = 0u;	// HAL_GetTick() value at the last LED toggle
+	uint32_t last_button_ms = 0u;	// HAL_GetTick() value at the last button reading
+	uint8_t rx_byte = 0u;	// last byte taken from the ring buffer
 
 	// Set pin mode of PA5 for the green LED LD2 and of PC13 for the user button B1.
 	if (set_pin_mode(LED_GPIO_Port, LED_Pin, Mode_Output) == OpStatus_Failure)
@@ -135,52 +143,72 @@ int main(void)
 	if (set_pin_low_wBSRR(LED_GPIO_Port, LED_Pin) == OpStatus_Failure)
 		Error_Handler();
 
+	// Last step: from here on, the receive interrupt can fire. MX_GPIO_Init() has already
+	// connected PA2 and PA3 to USART2 (alternate function AF7).
+	if (USART2_init(HAL_RCC_GetPCLK1Freq(), UART_BAUD) == OpStatus_Failure)
+		Error_Handler();
+
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-		// 1. Button: B1 switches blinking on and off.
-		//    React only to a NEW press (released on the last pass, pressed now), so holding
-		//    the button or releasing it does nothing.
-		if (read_pin_level(BUTTON_GPIO_Port, BUTTON_Pin, &current_button_level) == OpStatus_Failure)
-			Error_Handler();
+		// The loop never waits for time to pass. At 115200 baud, 10 ms is about 115 bytes,
+		// more than the ring buffer holds, so a HAL_Delay(10) here would lose data.
 
-		if ((previous_button_level == ButtonPressedStatus_Released) &&
-		    (current_button_level == ButtonPressedStatus_Pressed))
+		// 1. Echo: at most one byte per pass, so a long paste can't hold up the button and
+		//    the LED below.
+		if (USART2_read_byte(&rx_byte) == RingBufferStatus_Ok)
 		{
-			blink = !blink;
-
-			if (blink)
-			{
-				// Starting: LED on straight away, next toggle one interval from now.
-				if (set_pin_high_wBSRR(LED_GPIO_Port, LED_Pin) == OpStatus_Failure)
-					Error_Handler();
-				last_toggle_ms = HAL_GetTick();
-			}
-			else
-			{
-				// Stopping: leave the LED off, not in whatever state it was in.
-				if (set_pin_low_wBSRR(LED_GPIO_Port, LED_Pin) == OpStatus_Failure)
-					Error_Handler();
-			}
+			USART2_write_byte(rx_byte);
+			#if RUN_OVERFLOW_EXPERIMENT
+				HAL_Delay(ECHO_SLOWDOWN_MS);
+			#endif
 		}
-		// Remember this reading on EVERY pass, so the next pass can spot the change.
-		previous_button_level = current_button_level;
 
-		// 2. Blink: toggle once the interval has passed. This checks the clock instead of
-		//    waiting, so the button above is still read on every pass.
+		// 2. Button: B1 switches blinking on and off. Read it once per BUTTON_PERIOD_MS.
 		//    "now - last" (unsigned) stays correct when HAL_GetTick() wraps back to 0.
+		if ((HAL_GetTick() - last_button_ms) >= BUTTON_PERIOD_MS)
+		{
+			last_button_ms = HAL_GetTick();
+
+			if (read_pin_level(BUTTON_GPIO_Port, BUTTON_Pin, &current_button_level) == OpStatus_Failure)
+				Error_Handler();
+
+			// React only to a NEW press (released at the last reading, pressed now), so
+			// holding the button or releasing it does nothing.
+			if ((previous_button_level == ButtonPressedStatus_Released) &&
+			    (current_button_level == ButtonPressedStatus_Pressed))
+			{
+				blink = !blink;
+
+				if (blink)
+				{
+					// Starting: LED on straight away, next toggle one interval from now.
+					if (set_pin_high_wBSRR(LED_GPIO_Port, LED_Pin) == OpStatus_Failure)
+						Error_Handler();
+					last_toggle_ms = HAL_GetTick();
+				}
+				else
+				{
+					// Stopping: leave the LED off, not in whatever state it was in.
+					if (set_pin_low_wBSRR(LED_GPIO_Port, LED_Pin) == OpStatus_Failure)
+						Error_Handler();
+				}
+			}
+			// Remember EVERY reading, so the next one can spot the change.
+			previous_button_level = current_button_level;
+		}
+
+		// 3. Blink: toggle once the interval has passed. This checks the clock instead of
+		//    waiting, like the button above.
 		if (blink && ((HAL_GetTick() - last_toggle_ms) >= BLINK_TOGGLE_INTERVAL_MS))
 		{
 			if (toggle_pin_level_wBSRR(LED_GPIO_Port, LED_Pin) == OpStatus_Failure)
 				Error_Handler();
 			last_toggle_ms = HAL_GetTick();
 		}
-
-		// 3. Pace the loop. This is the only wait, and it is short.
-		HAL_Delay(LOOP_PERIOD_MS);
 
     /* USER CODE END WHILE */
 
