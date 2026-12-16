@@ -1799,7 +1799,7 @@ Notes:
 
 - Useful pages in RM0390 (STM32F446 reference manual): pages **58** (base addresses), **142** (clock enable), **185–187** (register details) and **191–192** (the map you check your struct against).
 
-### <a id="sec-3-uart-ring-buffer-on-the-board"></a>3. UART ring buffer (on the board)
+### <a id="sec-3-uart-ring-buffer-on-the-board"></a>3. UART ring buffer (on the board) ✅
 
 **Goal:** receive characters from your PC through the board’s ST-LINK virtual COM port (USART2 on PA2/PA3), buffer them in an interrupt-fed ring buffer, and echo them back from the main loop. Write the ring buffer from scratch: if you look something up, close it and rewrite from what you understood.
 
