@@ -1825,17 +1825,20 @@ Notes:
 - Paste text longer than the buffer while the main loop is deliberately slowed (for example with a delay). Confirm the overflow behavior you documented and the drop counter, and watch `head` and `tail` change in the debugger’s live expressions.
 - Explain in your own words why no interrupt masking is needed here, and what would change with two producers.
 
-### <a id="sec-4-warnings-clean-build"></a>4. Warnings-clean build
+### <a id="sec-4-warnings-clean-build"></a>4. Warnings-clean build ✅
 
 **Goal:** compile your own code with strict warnings and understand each one rather than silencing it.
 
 **Requirements:**
 
-- Build with `-Wall -Wextra -Wconversion -Wsign-conversion -Wshadow -Wpedantic`, and add `-Werror` once the build is clean. In CubeIDE these go in the project’s compiler settings.
-- Apply the strict flags to your own modules. Expect noise from generated and vendor code; don’t edit it.
-- Fix each warning at its cause. Don’t just add a cast to make it disappear.
-- Keep a short log of three to five warnings you hit: what the warning said, why it happened, and how you fixed it.
+- Build with `-Wall -Wextra -Wconversion -Wsign-conversion -Wshadow -Wpedantic`, and add `-Werror` once the build is clean. In CubeIDE these go in the project’s compiler settings. ✅
+- Apply the strict flags to your own modules. Expect noise from generated and vendor code; don’t edit it. ✅
+- Fix each warning at its cause. Don’t just add a cast to make it disappear. ✅
+- Keep a short log of three to five warnings you hit: what the warning said, why it happened, and how you fixed it. ✅
 - Run the host tests with `-fsanitize=address,undefined` if your toolchain supports it (Linux or WSL) to catch out-of-bounds accesses, signed overflow and bad shifts. Sanitizers don’t run on the board.
+    - Not done: no Linux distribution in WSL and no PC C compiler. See the log.
+
+Log, flags per file and notes: [warnings_log.md](warnings_log.md).
 
 ## <a id="sec-build-practice-new-concepts"></a>Build / Practice: New Concepts
 
